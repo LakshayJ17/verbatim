@@ -1,15 +1,17 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { removeUserGraphics } from "@/utils/design/storage-cleanup";
 import { redirect } from "next/navigation";
 
 /**
- * Self-service account deletion with the user's own session only (no service
- * role key):
- *  1. delete the user's images in public_graphics/posts/{uid}/ (storage
- *     policies allow owners to list and delete their own folder),
- *  2. call the delete_my_account() database function, which deletes
+ * Self-service account deletion:
+ *  1. delete the user's images in public_graphics/posts/{uid}/ with the
+ *     service role, for the id of the signed-in user (users can't delete
+ *     from the bucket themselves since the 20261129100000 migration),
+ *  2. call the delete_my_account() database function with the user's own
+ *     session, which deletes
  *     auth.users WHERE id = auth.uid(); the FK cascade removes the profile and
  *     everything that belongs to it,
  *  3. sign out and go to the home page.
@@ -23,7 +25,7 @@ export async function deleteAccount() {
   if (!user || user.is_anonymous) return { error: "Unauthorized" };
 
   try {
-    const storageError = await removeUserGraphics(supabase, user.id);
+    const storageError = await removeUserGraphics(createAdminClient(), user.id);
     if (storageError) {
       console.error("Storage cleanup failed:", storageError);
       return { error: "Failed to delete your images. Your account was not deleted. Try again." };

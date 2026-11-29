@@ -4,17 +4,19 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { FORMAT_PRESETS, type FormatPresetId } from "@/utils/design/presets";
-import { pngSize } from "@/utils/design/png";
+import { publishedConfig } from "@/utils/design/config";
+import { loadDesignContent } from "@/utils/design/design-content";
+import { renderDesignPng, UnsupportedTextError } from "@/utils/design/render-image";
 import { consumeRateLimit } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
 import { track } from "@/utils/analytics/track";
 import {
   GRAPHICS_BUCKET,
+  MODERATED_MESSAGE,
   buildGraphicPath,
-  isGraphicPathFor,
   ownedPathFromPublicUrl,
   publicPostBlockReason,
+  staleUploads,
   type VerificationStatus,
 } from "@/utils/design/sharing";
 
@@ -22,10 +24,6 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const idSchema = z.uuid();
 const publishVisibilitySchema = z.enum(["public", "unlisted"]);
-const pathSchema = z.string().min(1).max(512);
-
-/** Max size we accept for an uploaded graphic. Mirrors the bucket limit in the sharing_security migration. */
-const MAX_GRAPHIC_BYTES = 10 * 1024 * 1024;
 
 async function getMember() {
   const supabase = await createClient();
@@ -48,14 +46,30 @@ async function getOwnedDesign(supabase: Supabase, designId: string, userId: stri
 }
 
 /**
+ * True when a moderator took down this content: this design, or another of
+ * the user's designs of the same quote or idea (designs.moderated_at, set by
+ * the admin actions). The database refuses to publish it either way (the
+ * 20261129100000 migration); this only says so before the upload. A read
+ * error, such as the column not existing yet, counts as not moderated.
+ */
+async function isModerated(supabase: Supabase, design: { quote_id: string | null; insight_id: string | null }, userId: string) {
+  if (!design.quote_id && !design.insight_id) return false;
+  const query = supabase.from("designs").select("id").eq("user_id", userId).not("moderated_at", "is", null).limit(1);
+  const { data, error } = await (design.quote_id ? query.eq("quote_id", design.quote_id) : query.eq("insight_id", design.insight_id!));
+  return !error && Boolean(data?.length);
+}
+
+/**
  * Server-side publish rule: quote designs need a verified quote, insight
- * designs are allowed. Returns an error message, or null when allowed.
+ * designs are allowed, and nothing a moderator took down. Returns an error
+ * message, or null when allowed.
  */
 async function publishBlockReason(
   supabase: Supabase,
   design: { quote_id: string | null; insight_id: string | null },
   userId: string
 ): Promise<string | null> {
+  if (await isModerated(supabase, design, userId)) return MODERATED_MESSAGE;
   if (design.quote_id) {
     const { data: quote } = await supabase
       .from("quotes")
@@ -76,12 +90,56 @@ async function publishBlockReason(
   return "Content is not eligible for publication.";
 }
 
-/** Removes a design's graphic from storage, but only if it sits in this user's folder. */
-async function removeOwnedGraphic(supabase: Supabase, url: string | null | undefined, userId: string) {
+/**
+ * Removes a design's graphic from storage, but only if it sits in this user's
+ * folder. Uses the service role: users can't delete from the bucket
+ * themselves (20261129100000 migration), or they could swap a checked image
+ * for anything else with a still-valid upload token.
+ */
+async function removeOwnedGraphic(url: string | null | undefined, userId: string) {
   const path = ownedPathFromPublicUrl(url, userId);
   if (!path) return;
-  const { error } = await supabase.storage.from(GRAPHICS_BUCKET).remove([path]);
+  const { error } = await createAdminClient().storage.from(GRAPHICS_BUCKET).remove([path]);
   if (error) console.error("[publish] could not remove graphic:", error.message);
+}
+
+/** Uploads younger than this may belong to a publish still in progress. */
+const UPLOAD_GRACE_MS = 15 * 60_000;
+
+/**
+ * Deletes this user's files that no design points at: uploads from the
+ * earlier browser-drawn publishing (a signed upload URL could be used without
+ * ever finishing the publish), and any image left behind if a publish failed
+ * halfway. Runs before each publish.
+ */
+async function removeStaleUploads(userId: string) {
+  const admin = createAdminClient();
+  const folder = `posts/${userId}`;
+  const { data: files, error: listError } = await admin.storage
+    .from(GRAPHICS_BUCKET)
+    .list(folder, { limit: 1000, sortBy: { column: "created_at", order: "asc" } });
+  if (listError || !files?.length) return;
+
+  // If the designs can't be read, delete nothing: every file would look unused.
+  const { data: designs, error: designError } = await admin
+    .from("designs")
+    .select("rendered_image_url")
+    .eq("user_id", userId)
+    .not("rendered_image_url", "is", null);
+  if (designError) return;
+
+  const inUse = (designs ?? [])
+    .map((d) => ownedPathFromPublicUrl(d.rendered_image_url as string | null, userId))
+    .filter((p): p is string => Boolean(p));
+  const stale = staleUploads(files, inUse, userId, Date.now(), UPLOAD_GRACE_MS);
+  if (!stale.length) return;
+  const { error } = await admin.storage.from(GRAPHICS_BUCKET).remove(stale);
+  if (error) console.error("[publish] could not remove unfinished uploads:", error.message);
+}
+
+/** The database's refusal for content a moderator took down (enforce_post_publish_rules). */
+function isModeratedError(error: { message?: string } | null | undefined) {
+  return Boolean(error?.message?.includes("MODERATED"));
 }
 
 function revalidateSharing(userId: string, postId?: string) {
@@ -91,17 +149,19 @@ function revalidateSharing(userId: string, postId?: string) {
 }
 
 /**
- * Step 1 of publishing: checks ownership and the publish rule, then issues a
- * signed upload URL for a path generated here (posts/{uid}/{designId}-{uuid}.png).
+ * Publishes a saved design. The image is drawn here, on the server, from the
+ * quote or idea text stored in the database (utils/design/render-image.ts),
+ * so what a post shows is always the checked text: nothing drawn or uploaded
+ * by the browser is ever published.
  */
-export async function preparePublication(designId: string) {
-  const parsedId = idSchema.safeParse(designId);
-  if (!parsedId.success) return { error: "Design not found." };
+export async function publishDesign(designId: string, visibility: "public" | "unlisted" = "public") {
+  const input = z.object({ designId: idSchema, visibility: publishVisibilitySchema }).safeParse({ designId, visibility });
+  if (!input.success) return { error: "Invalid publish request." };
 
   const { supabase, user } = await getMember();
   if (!user) return { error: "Sign in with an account to publish. Guests can't publish." };
 
-  const design = await getOwnedDesign(supabase, parsedId.data, user.id);
+  const design = await getOwnedDesign(supabase, input.data.designId, user.id);
   if (!design) return { error: "Design not found." };
 
   const blocked = await publishBlockReason(supabase, design, user.id);
@@ -110,62 +170,35 @@ export async function preparePublication(designId: string) {
   const limit = await consumeRateLimit(supabase, "publish");
   if (!limit.ok) return { error: limit.error };
 
-  const path = buildGraphicPath(user.id, design.id, randomUUID());
+  // Housekeeping only: a failure here must not stop the publish.
+  await removeStaleUploads(user.id).catch((e) =>
+    console.error("[publish] unused upload cleanup failed:", e instanceof Error ? e.message : e)
+  );
 
-  // Issued with the service role: browsers have no upload rights of their
-  // own on this bucket (20261123100000 migration), only this one-time URL.
-  const { data: signedUpload, error: signedError } = await createAdminClient()
-    .storage.from(GRAPHICS_BUCKET)
-    .createSignedUploadUrl(path, { upsert: false });
+  const loaded = await loadDesignContent(supabase, design, user.id);
+  if (loaded.error !== undefined) return { error: loaded.error };
+  const config = publishedConfig(design.configuration, loaded.content);
+  if (!config) return { error: "This design can't be drawn. Make it again from the quote." };
 
-  if (signedError || !signedUpload) {
-    console.error("[publish] signed upload URL failed:", signedError?.message);
-    return { error: "Could not prepare the upload. Try again." };
+  let png: Buffer;
+  try {
+    png = await renderDesignPng(config);
+  } catch (e) {
+    if (e instanceof UnsupportedTextError) return { error: e.message };
+    console.error("[publish] render failed:", e instanceof Error ? e.message : e);
+    return { error: "Could not make the image. Try again." };
   }
 
-  return { path, token: signedUpload.token };
-}
-
-/**
- * Step 2 of publishing: verifies the uploaded object is this user's PNG for
- * this design, links it to the design and creates or updates the post.
- */
-export async function finalizePublication(designId: string, path: string, visibility: "public" | "unlisted" = "public") {
-  const input = z
-    .object({ designId: idSchema, path: pathSchema, visibility: publishVisibilitySchema })
-    .safeParse({ designId, path, visibility });
-  if (!input.success) return { error: "Invalid publish request." };
-
-  const { supabase, user } = await getMember();
-  if (!user) return { error: "Sign in with an account to publish." };
-
-  if (!isGraphicPathFor(input.data.path, user.id, input.data.designId)) {
-    return { error: "Invalid storage path." };
-  }
-
-  const design = await getOwnedDesign(supabase, input.data.designId, user.id);
-  if (!design) return { error: "Design not found." };
-
-  // Re-check: the quote's status could have changed since step 1, and step 1 can be skipped by a crafted client.
-  const blocked = await publishBlockReason(supabase, design, user.id);
-  if (blocked) return { error: blocked };
-
-  // The upload must be a real PNG (checked from its bytes, not the declared
-  // type) of exactly this design's size, within the size limit. The image
-  // itself is still drawn in the browser, so this can't prove what it says;
-  // reports and moderation cover that.
+  // Browsers have no upload rights on this bucket (20261123100000 migration); only the server writes to it.
   const admin = createAdminClient();
-  const { data: file, error: downloadError } = await admin.storage.from(GRAPHICS_BUCKET).download(input.data.path);
-  if (downloadError || !file) return { error: "The image upload did not finish. Try again." };
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const size = pngSize(bytes);
-  const preset = FORMAT_PRESETS[((design.configuration ?? {}) as { format?: FormatPresetId }).format ?? "square"];
-  if (bytes.length > MAX_GRAPHIC_BYTES || !size || !preset || size.width !== preset.width || size.height !== preset.height) {
-    await admin.storage.from(GRAPHICS_BUCKET).remove([input.data.path]);
-    return { error: "The uploaded image was not accepted." };
+  const path = buildGraphicPath(user.id, design.id, randomUUID());
+  const { error: uploadError } = await admin.storage.from(GRAPHICS_BUCKET).upload(path, png, { contentType: "image/png", upsert: false });
+  if (uploadError) {
+    console.error("[publish] image upload failed:", uploadError.message);
+    return { error: "Could not save the image. Try again." };
   }
 
-  const imageUrl = admin.storage.from(GRAPHICS_BUCKET).getPublicUrl(input.data.path).data.publicUrl;
+  const imageUrl = admin.storage.from(GRAPHICS_BUCKET).getPublicUrl(path).data.publicUrl;
   const previousUrl = design.rendered_image_url;
 
   // Only the server sets this column (browsers lost UPDATE on designs).
@@ -176,12 +209,15 @@ export async function finalizePublication(designId: string, path: string, visibi
     .eq("user_id", user.id);
   if (designError) {
     console.error("[publish] design image update failed:", designError.code, designError.message);
+    await admin.storage.from(GRAPHICS_BUCKET).remove([path]);
     return { error: "Failed to finalize design." };
   }
 
-  if (previousUrl && previousUrl !== imageUrl) {
-    await removeOwnedGraphic(supabase, previousUrl, user.id);
-  }
+  /** Puts the previous image back and deletes the new one, when the post can't be saved. */
+  const undoImage = async () => {
+    await admin.from("designs").update({ rendered_image_url: previousUrl ?? null }).eq("id", design.id).eq("user_id", user.id);
+    await admin.storage.from(GRAPHICS_BUCKET).remove([path]);
+  };
 
   const { data: existingPost } = await supabase
     .from("posts")
@@ -198,6 +234,8 @@ export async function finalizePublication(designId: string, path: string, visibi
       .eq("id", existingPost.id)
       .eq("user_id", user.id);
     if (updateError) {
+      await undoImage();
+      if (isModeratedError(updateError)) return { error: MODERATED_MESSAGE };
       console.error("[publish] post update failed:", updateError.code, updateError.message);
       return { error: "Failed to update publication status." };
     }
@@ -209,10 +247,16 @@ export async function finalizePublication(designId: string, path: string, visibi
       .select("id")
       .single();
     if (insertError || !inserted) {
+      await undoImage();
+      if (isModeratedError(insertError)) return { error: MODERATED_MESSAGE };
       console.error("[publish] post insert failed:", insertError?.code, insertError?.message);
       return { error: "Failed to publish post." };
     }
     postId = inserted.id;
+  }
+
+  if (previousUrl && previousUrl !== imageUrl) {
+    await removeOwnedGraphic(previousUrl, user.id);
   }
 
   track(user.id, "post_published", {
@@ -256,7 +300,7 @@ export async function unpublishDesign(designId: string) {
     if (error) return { error: "Failed to unpublish." };
   }
 
-  await removeOwnedGraphic(supabase, design.rendered_image_url, user.id);
+  await removeOwnedGraphic(design.rendered_image_url, user.id);
   if (design.rendered_image_url) {
     await createAdminClient().from("designs").update({ rendered_image_url: null }).eq("id", design.id).eq("user_id", user.id);
   }
@@ -286,7 +330,7 @@ export async function deletePost(postId: string) {
 
   const design = await getOwnedDesign(supabase, post.design_id, user.id);
   if (design?.rendered_image_url) {
-    await removeOwnedGraphic(supabase, design.rendered_image_url, user.id);
+    await removeOwnedGraphic(design.rendered_image_url, user.id);
     await createAdminClient().from("designs").update({ rendered_image_url: null }).eq("id", design.id).eq("user_id", user.id);
   }
 

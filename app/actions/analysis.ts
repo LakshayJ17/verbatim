@@ -51,22 +51,35 @@ type Claim = { analysisId: string } | { busy: true } | { error: string };
 
 /**
  * Atomically creates or re-opens the source's analysis as "processing".
- * claim_analysis() (20261121 migration) takes an advisory lock, so two clicks
- * or two tabs can no longer create two analyses or run twice. Falls back to
- * the non-atomic path if the migration hasn't been applied yet.
+ * claim_analysis() takes an advisory lock, so two clicks or two tabs can no
+ * longer create two analyses or run twice. Since the 20261129100000 migration
+ * only the service role may call it, with the user id checked here: a user
+ * calling it directly could hold "processing" slots without running anything
+ * and block everyone else. Falls back to the older signatures, then to the
+ * non-atomic path, while migrations are still being applied.
  */
 async function claimAnalysis(
   supabase: Awaited<ReturnType<typeof createClient>>,
   writer: Writer,
+  userId: string,
   sourceId: string,
   existing: { id: string; status: string } | undefined
 ): Promise<Claim> {
-  let { data, error } = await supabase.rpc("claim_analysis", {
+  let { data, error } = await writer.rpc("claim_analysis", {
+    p_user_id: userId,
     p_source_id: sourceId,
     p_stale_seconds: 600,
     p_max_running: MAX_CONCURRENT_ANALYSES,
   });
-  // Before the 20261123100000 migration the function has no p_max_running.
+  // Before the 20261129100000 migration the function is the user-called one.
+  if (error?.code === "PGRST202") {
+    ({ data, error } = await supabase.rpc("claim_analysis", {
+      p_source_id: sourceId,
+      p_stale_seconds: 600,
+      p_max_running: MAX_CONCURRENT_ANALYSES,
+    }));
+  }
+  // Before the 20261123100000 migration it has no p_max_running.
   if (error?.code === "PGRST202") {
     ({ data, error } = await supabase.rpc("claim_analysis", { p_source_id: sourceId, p_stale_seconds: 600 }));
   }
@@ -331,7 +344,7 @@ export async function analyzeYouTubeSource(sourceId: string): Promise<AnalyzeRes
   }
 
   // 3. Claim the run.
-  const claim = await claimAnalysis(supabase, writer, sourceId, existing);
+  const claim = await claimAnalysis(supabase, writer, user.id, sourceId, existing);
   if ("error" in claim) return { error: claim.error };
   if ("busy" in claim) return { error: "This video is already being analyzed. It will appear here when it's ready." };
   const analysisId = claim.analysisId;

@@ -74,6 +74,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The server-side image renderer (utils/design/render-image.ts) loads
+  // HarfBuzz's WebAssembly file from beside its own module, so the package
+  // is loaded from node_modules rather than bundled.
+  serverExternalPackages: ["harfbuzzjs"],
   images: {
     formats: ["image/avif", "image/webp"],
     // Only hosts the app actually renders through next/image. A wildcard here

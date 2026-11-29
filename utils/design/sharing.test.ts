@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   buildGraphicPath,
-  isGraphicPathFor,
   ownedPathFromPublicUrl,
   parseFormatParam,
   parseStyleParam,
   publicPostBlockReason,
   selectBestQuotes,
+  staleUploads,
   NEEDS_REVIEW_MESSAGE,
 } from "./sharing";
 
@@ -16,15 +16,8 @@ const DESIGN = "11111111-2222-4333-8444-555555555555";
 const NONCE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 describe("graphic paths", () => {
-  it("accepts only paths built for this user and design", () => {
-    const path = buildGraphicPath(USER, DESIGN, NONCE);
-    expect(path).toBe(`posts/${USER}/${DESIGN}-${NONCE}.png`);
-    expect(isGraphicPathFor(path, USER, DESIGN)).toBe(true);
-    expect(isGraphicPathFor(path, OTHER, DESIGN)).toBe(false);
-    expect(isGraphicPathFor(buildGraphicPath(OTHER, DESIGN, NONCE), USER, DESIGN)).toBe(false);
-    expect(isGraphicPathFor(`posts/${USER}/../${OTHER}/${DESIGN}-${NONCE}.png`, USER, DESIGN)).toBe(false);
-    expect(isGraphicPathFor(`posts/${USER}/${DESIGN}-${NONCE}.svg`, USER, DESIGN)).toBe(false);
-    expect(isGraphicPathFor(path, "not-a-uuid", DESIGN)).toBe(false);
+  it("builds paths inside the user's own folder", () => {
+    expect(buildGraphicPath(USER, DESIGN, NONCE)).toBe(`posts/${USER}/${DESIGN}-${NONCE}.png`);
   });
 
   it("only extracts storage paths inside the user's own folder", () => {
@@ -81,3 +74,31 @@ describe("selectBestQuotes", () => {
     expect(selectBestQuotes(many)).toHaveLength(6);
   });
 });
+
+describe("staleUploads", () => {
+  const uid = "00000000-0000-4000-8000-000000000001";
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const old = "2026-11-29T11:00:00Z";
+  const fresh = "2026-11-29T11:55:00Z";
+  const grace = 15 * 60_000;
+
+  it("returns old files no design points at", () => {
+    const files = [
+      { id: "1", name: "d1-a.png", created_at: old },
+      { id: "2", name: "d2-b.png", created_at: old },
+      { id: "3", name: "d3-c.png", created_at: fresh },
+    ];
+    expect(staleUploads(files, [`posts/${uid}/d2-b.png`], uid, now, grace)).toEqual([`posts/${uid}/d1-a.png`]);
+  });
+
+  it("keeps folders, files without a time and anything for a bad user id", () => {
+    const files = [
+      { id: null, name: "sub", created_at: old },
+      { id: "4", name: "x.png", created_at: null },
+      { id: "5", name: "y.png", created_at: "not a date" },
+    ];
+    expect(staleUploads(files, [], uid, now, grace)).toEqual([]);
+    expect(staleUploads([{ id: "1", name: "a.png", created_at: old }], [], "../etc", now, grace)).toEqual([]);
+  });
+});
+

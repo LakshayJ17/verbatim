@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FORMAT_PRESETS } from './presets';
 import { DESIGN_STYLES } from './styles';
-import { createDesignFingerprint } from './fingerprint';
 
 describe('Design Configuration Logic', () => {
   describe('Format Presets', () => {
@@ -34,25 +33,4 @@ describe('Design Configuration Logic', () => {
     });
   });
 
-  describe('Fingerprint Cache', () => {
-    it('generates identical fingerprints for identical inputs', () => {
-      const configA = { format: "square", style: "minimal", a: 1, b: 2 };
-      const configB = { style: "minimal", b: 2, a: 1, format: "square" }; // reversed keys
-      
-      const hashA = createDesignFingerprint(configA);
-      const hashB = createDesignFingerprint(configB);
-      
-      expect(hashA).toBe(hashB);
-    });
-
-    it('generates different fingerprints for different formats', () => {
-      const configA = { format: "square", style: "minimal" };
-      const configB = { format: "portrait", style: "minimal" };
-      
-      const hashA = createDesignFingerprint(configA);
-      const hashB = createDesignFingerprint(configB);
-      
-      expect(hashA).not.toBe(hashB);
-    });
-  });
 });

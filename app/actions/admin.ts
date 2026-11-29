@@ -73,6 +73,18 @@ async function takeDownPost(admin: Admin, postId: string, mode: "unpublish" | "d
     | { id: string; rendered_image_url: string | null }
     | null;
 
+  // Marks the design so its owner can't make the post public again or post
+  // the same quote anew (the database refuses since the 20261129100000
+  // migration). Before that migration the column doesn't exist; the takedown
+  // still goes ahead.
+  if (design) {
+    const { error: markError } = await admin
+      .from("designs")
+      .update({ moderated_at: new Date().toISOString() })
+      .eq("id", design.id);
+    if (markError) console.error("[admin] could not mark the design as moderated:", markError.message);
+  }
+
   if (mode === "unpublish") {
     const { error } = await admin
       .from("posts")

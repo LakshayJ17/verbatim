@@ -56,7 +56,7 @@ interface GalleryItem {
 const STYLE_IDS = Object.keys(DESIGN_STYLES) as StyleId[];
 const FORMAT_IDS = Object.keys(FORMAT_PRESETS) as FormatPresetId[];
 const MAX_IDEAS = 6;
-/** The one design the action bar downloads, shares and posts. */
+/** The design the action bar downloads and shares. Posting draws it again on the server. */
 const CANVAS_ID = "gallery-canvas";
 
 const SIZE_LABELS: Record<FormatPresetId, string> = {
@@ -420,7 +420,6 @@ function Studio({
       const { designId, postId } = await saveAndPublishDesign({
         content: { type: item.kind, id: item.id },
         config,
-        canvasId: CANVAS_ID,
         visibility,
         designId: designCache.current.get(cacheKey),
       });

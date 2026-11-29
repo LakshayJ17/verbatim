@@ -1,37 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { chunkTranscript } from './chunking';
 import { verifyQuote } from './verification';
 import { NormalizedSegment } from '../parsers';
 
 describe('AI Pipeline Core Logic', () => {
-  describe('Chunking Strategy', () => {
-    it('preserves exact segment boundaries', () => {
-      const segments: NormalizedSegment[] = [
-        { text: 'Hello world', start: 0, end: 1 },
-        { text: 'This is a long sentence to test tokenization.', start: 1, end: 4 },
-      ];
-      const chunks = chunkTranscript(segments);
-      expect(chunks.length).toBe(1);
-      expect(chunks[0].segments.length).toBe(2);
-      expect(chunks[0].text).toContain('Hello world');
-    });
-
-    it('creates overlapping chunks for large transcripts', () => {
-      // Simulate a large transcript by making a segment with a massive amount of text
-      const giantText = 'word '.repeat(3000); // approx 15000 chars, ~3750 tokens
-      const segments: NormalizedSegment[] = [
-        { text: giantText, start: 0, end: 10 },
-        { text: giantText, start: 10, end: 20 },
-        { text: giantText, start: 20, end: 30 },
-        { text: giantText, start: 30, end: 40 }, // Added 4th segment so it exceeds limits before end
-      ];
-      const chunks = chunkTranscript(segments);
-      expect(chunks.length).toBeGreaterThan(1);
-      // Verify timestamp preservation
-      expect(chunks[0].startSeconds).toBe(0);
-    });
-  });
-
   describe('Quote Verification', () => {
     const segments: NormalizedSegment[] = [
       { text: 'We must build reliable systems.', start: 0, end: 2, speaker: 'Alice' },

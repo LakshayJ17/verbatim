@@ -7,6 +7,7 @@ import { ScaledRenderer } from "@/components/creator/scaled-renderer";
 import { DesignConfig, ContentType } from "@/utils/design/types";
 import { FORMAT_PRESETS, FormatPresetId } from "@/utils/design/presets";
 import { DESIGN_STYLES, StyleId } from "@/utils/design/styles";
+import { cssFontStack } from "@/utils/design/web-fonts";
 import { exportDesignToPng } from "@/utils/design/export";
 import { trackClientEvent } from "@/app/actions/track";
 import { publishSavedDesign } from "@/utils/design/publish-client";
@@ -129,7 +130,7 @@ export function CreatorClient({ initialContent, initialStyle, initialFormat, pub
     setIsPublishing(true);
     try {
       toast("Preparing your image...");
-      await publishSavedDesign({ designId: savedDesignId, canvasId: "render-canvas", config, visibility: "public" });
+      await publishSavedDesign({ designId: savedDesignId, visibility: "public" });
       toast("Posted to Commonplace.");
       router.push("/discover");
     } catch (e: unknown) {
@@ -276,7 +277,7 @@ export function CreatorClient({ initialContent, initialStyle, initialFormat, pub
                     className={cn(optionClass(config.style === key), "flex items-center justify-between p-4")}
                     style={{ backgroundColor: styleSys.defaultPalette.background, color: styleSys.defaultPalette.text }}
                   >
-                    <span className="text-lg font-medium" style={{ fontFamily: styleSys.defaultTypography.quoteFont }}>
+                    <span className="text-lg font-medium" style={{ fontFamily: cssFontStack(styleSys.defaultTypography.quoteFont) }}>
                       {styleSys.label}
                     </span>
                     <span className="flex gap-1" aria-hidden="true">

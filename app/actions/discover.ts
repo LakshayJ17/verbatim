@@ -27,7 +27,6 @@ export interface DiscoverPost {
   };
   design: {
     rendered_image_url: string;
-    configuration: any;
     quote?: {
       text: string;
       speaker: string;
@@ -89,7 +88,6 @@ export async function fetchDiscoverPosts(
       author:profiles!user_id(username, full_name, avatar_url),
       design:designs!design_id(
         rendered_image_url,
-        configuration,
         quote:quotes(
           text,
           speaker_name,
@@ -179,7 +177,6 @@ export async function fetchDiscoverPosts(
       author: p.author,
       design: {
         rendered_image_url: p.design.rendered_image_url,
-        configuration: p.design.configuration,
         quote: p.design.quote ? {
           text: p.design.quote.text,
           speaker: p.design.quote.speaker_name,

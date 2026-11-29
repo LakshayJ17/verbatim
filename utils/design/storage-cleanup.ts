@@ -1,9 +1,8 @@
 /**
  * Deletes every graphic in a user's folder of the graphics bucket
- * (public_graphics/posts/{userId}/). Takes any Supabase client:
- *  - the user's own session client for self-service account deletion (storage
- *    policies let owners list and delete their own folder),
- *  - the admin client in admin code paths.
+ * (public_graphics/posts/{userId}/). Needs the admin client: users can list
+ * their folder but can't delete from it (20261129100000 migration), so the
+ * caller must pass a user id it has verified itself.
  * Returns an error message, or null when the folder is empty.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";

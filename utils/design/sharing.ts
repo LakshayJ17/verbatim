@@ -13,6 +13,7 @@ export const NEEDS_REVIEW_MESSAGE = "Check this quote against the video before p
 export const UNCHECKED_MESSAGE =
   "This quote could not be checked against a transcript, so it can't be posted publicly. You can still download or share it.";
 export const REJECTED_MESSAGE = "This quote was not found in the transcript, so it can't be used.";
+export const MODERATED_MESSAGE = "A moderator took this down, so it can't be posted again.";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,13 +27,6 @@ export function isUuid(value: unknown): value is string {
  */
 export function buildGraphicPath(userId: string, designId: string, nonce: string): string {
   return `posts/${userId}/${designId}-${nonce}.png`;
-}
-
-/** True when `path` is exactly a path `buildGraphicPath` could have produced for this user and design. */
-export function isGraphicPathFor(path: string, userId: string, designId: string): boolean {
-  if (!isUuid(userId) || !isUuid(designId)) return false;
-  const re = new RegExp(`^posts/${userId}/${designId}-[0-9a-f-]{36}\\.png$`, "i");
-  return re.test(path);
 }
 
 /**
@@ -50,6 +44,33 @@ export function ownedPathFromPublicUrl(url: string | null | undefined, userId: s
   const rest = path.slice(`posts/${userId}/`.length);
   if (!rest || rest.includes("/") || rest.includes("..")) return null;
   return path;
+}
+
+/** A file in a user's graphics folder, as Storage list() returns it. */
+export interface StoredFile {
+  id: string | null;
+  name: string;
+  created_at?: string | null;
+}
+
+/**
+ * Uploads in `posts/{userId}/` that no design points at and that are older
+ * than `minAgeMs`: left over from the old browser uploads or a publish that failed halfway.
+ * Newer files are kept because a publish may still be finishing in another
+ * tab. A file with no readable upload time is kept.
+ */
+export function staleUploads(files: StoredFile[], inUse: Iterable<string>, userId: string, now: number, minAgeMs: number): string[] {
+  if (!isUuid(userId)) return [];
+  const folder = `posts/${userId}`;
+  const keep = new Set(inUse);
+  return files
+    .filter((f) => f.id && f.name && !f.name.includes("/"))
+    .filter((f) => {
+      const at = f.created_at ? Date.parse(f.created_at) : NaN;
+      return Number.isFinite(at) && now - at >= minAgeMs;
+    })
+    .map((f) => `${folder}/${f.name}`)
+    .filter((path) => !keep.has(path));
 }
 
 export function parseStyleParam(value: unknown): StyleId | null {

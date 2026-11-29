@@ -4,7 +4,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DesignConfig } from "@/utils/design/types";
 import { FORMAT_PRESETS } from "@/utils/design/presets";
 import { DESIGN_STYLES } from "@/utils/design/styles";
-import { computeLayout } from "@/utils/design/layout";
+import { BASE_LINE_HEIGHT, INSIGHT_LABEL, computeLayout, textWrapMode } from "@/utils/design/layout";
+import { cssFontStack } from "@/utils/design/web-fonts";
 import { cn } from "@/lib/utils";
 
 interface RendererProps {
@@ -15,13 +16,6 @@ interface RendererProps {
   canvasId?: string | null;
 }
 
-/**
- * Text of up to this many lines gets evenly balanced lines. Browsers stop
- * balancing past about six lines, so longer text uses "pretty" wrapping,
- * which at least keeps a lone word off the last line.
- */
-const BALANCE_MAX_LINES = 5;
-
 export function Renderer({ config, className, isExporting = false, canvasId = "render-canvas" }: RendererProps) {
   const preset = FORMAT_PRESETS[config.format];
   const styleSys = DESIGN_STYLES[config.style];
@@ -30,6 +24,9 @@ export function Renderer({ config, className, isExporting = false, canvasId = "r
   const { padding } = layout;
   const align = config.typography.alignment;
   const text = config.content.text.trim();
+  // The same fonts the server draws published images with (utils/design/render-image.ts).
+  const quoteFont = cssFontStack(config.typography.quoteFont);
+  const sourceFont = cssFontStack(config.typography.sourceFont);
   const showMarks = config.content.type === "quote" && styleSys.composition.showQuoteMarks;
   // On left-aligned text the opening mark hangs in the margin, so the first
   // line starts on the same edge as the others.
@@ -127,7 +124,15 @@ export function Renderer({ config, className, isExporting = false, canvasId = "r
     flexDirection: "column",
     justifyContent: "center",
     padding: `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`,
-    fontFamily: config.typography.quoteFont,
+    fontFamily: quoteFont,
+    // Fixed here rather than inherited from the page, so every page shows
+    // the design the way the server draws it.
+    fontWeight: 400,
+    fontStyle: "normal",
+    lineHeight: BASE_LINE_HEIGHT,
+    letterSpacing: "normal",
+    wordSpacing: "normal",
+    textTransform: "none",
     textAlign: align,
     overflow: "hidden",
     boxSizing: "border-box",
@@ -185,7 +190,7 @@ export function Renderer({ config, className, isExporting = false, canvasId = "r
               paddingBottom: `${layout.fontSize * 0.5}px`,
             }}
           >
-            <span data-measure>Verbatim Insight</span>
+            <span data-measure>{INSIGHT_LABEL}</span>
           </div>
         )}
 
@@ -197,8 +202,7 @@ export function Renderer({ config, className, isExporting = false, canvasId = "r
             fontSize: `${layout.fontSize}px`,
             fontWeight: config.typography.weight,
             lineHeight: layout.lineHeight,
-            // Rough line count (half an em per character); erring high only means "pretty".
-            textWrap: Math.ceil((text.length * 0.5 * layout.fontSize) / layout.textWidth) <= BALANCE_MAX_LINES ? "balance" : "pretty",
+            textWrap: textWrapMode(text, layout),
             overflowWrap: "break-word",
           }}
         >
@@ -220,7 +224,7 @@ export function Renderer({ config, className, isExporting = false, canvasId = "r
               marginTop: `${Math.round(layout.fontSize * 0.8)}px`,
               fontSize: `${layout.attributionSize}px`,
               lineHeight: 1.35,
-              fontFamily: config.typography.sourceFont,
+              fontFamily: sourceFont,
               color: config.palette.muted,
               display: "flex",
               flexDirection: "column",

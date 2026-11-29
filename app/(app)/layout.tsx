@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { isAdminUser } from "@/utils/auth/roles";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -18,5 +19,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect("/login");
   }
 
-  return <AppShell user={user}>{children}</AppShell>;
+  const fullName = user.user_metadata?.full_name;
+  const shellUser = {
+    id: user.id,
+    email: user.email ?? null,
+    fullName: typeof fullName === "string" && fullName ? fullName : null,
+    isAdmin: isAdminUser(user),
+  };
+
+  return <AppShell user={shellUser}>{children}</AppShell>;
 }

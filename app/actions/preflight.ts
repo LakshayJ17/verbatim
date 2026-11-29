@@ -85,9 +85,11 @@ export async function preflightSource(inputUrl: string): Promise<PreflightResult
   }
   // Each check spends the shared YouTube Data API quota, so it is limited per
   // account; otherwise one script could use up the day's quota for everyone.
-  const preflightLimit = await consumeRateLimit(supabase, "preflight");
-  if (!preflightLimit.ok) {
-    return { isValid: false, errorMessage: preflightLimit.error, nextAction: 'try_another' };
+  for (const action of ["preflight", "preflight_daily"] as const) {
+    const preflightLimit = await consumeRateLimit(supabase, action);
+    if (!preflightLimit.ok) {
+      return { isValid: false, errorMessage: preflightLimit.error, nextAction: 'try_another' };
+    }
   }
 
   // 2. Duplicate check (DB lookup before any external API call)

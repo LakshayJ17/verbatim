@@ -48,6 +48,11 @@ export async function updateProfile(data: { full_name?: string; bio?: string; us
     if (error.code === '23505') {
       return { error: "Username is already taken." };
     }
+    // refuse_reserved_username() (20261129100000 migration): names that look
+    // official, like "admin" or "support", or start with guest_.
+    if (error.message?.includes("USERNAME_RESERVED")) {
+      return { error: "That username is reserved. Please choose another." };
+    }
     return { error: "Failed to update profile." };
   }
 

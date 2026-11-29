@@ -14,6 +14,7 @@ export interface DesignPalette {
 }
 
 export interface DesignTypography {
+  /** CSS font stack. Its first bundled family (utils/design/fonts.ts) is what gets drawn. */
   quoteFont: string;
   sourceFont: string;
   weight: number | string;
@@ -56,8 +57,8 @@ export const DESIGN_STYLES: Record<StyleId, DesignStyle> = {
       muted: "#999999",
     },
     defaultTypography: {
-      quoteFont: "system-ui, -apple-system, sans-serif",
-      sourceFont: "system-ui, -apple-system, sans-serif",
+      quoteFont: "Inter, system-ui, -apple-system, sans-serif",
+      sourceFont: "Inter, system-ui, -apple-system, sans-serif",
       weight: 400,
       alignment: "center",
     },
@@ -132,8 +133,8 @@ export const DESIGN_STYLES: Record<StyleId, DesignStyle> = {
       muted: "#666666",
     },
     defaultTypography: {
-      quoteFont: "Georgia, serif",
-      sourceFont: "system-ui, sans-serif",
+      quoteFont: "Gelasio, Georgia, serif",
+      sourceFont: "Inter, system-ui, sans-serif",
       weight: 400,
       alignment: "center",
     },
@@ -159,8 +160,8 @@ export const DESIGN_STYLES: Record<StyleId, DesignStyle> = {
       muted: "#888888",
     },
     defaultTypography: {
-      quoteFont: "Didot, Bodoni MT, serif",
-      sourceFont: "system-ui, sans-serif",
+      quoteFont: "Bodoni Moda, Didot, Bodoni MT, serif",
+      sourceFont: "Inter, system-ui, sans-serif",
       weight: 400,
       alignment: "center",
     },

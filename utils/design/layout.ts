@@ -24,9 +24,27 @@ export interface DesignLayout {
 }
 
 export const QUOTE_LINE_HEIGHT = 1.3;
-const ATTRIBUTION_LINE_HEIGHT = 1.35;
+export const ATTRIBUTION_LINE_HEIGHT = 1.35;
+/** Line height of everything else (the idea label), set on the canvas itself. */
+export const BASE_LINE_HEIGHT = 1.5;
 /** Fraction of the padded box the text may fill, leaving slack for the estimate. */
 const FILL = 0.9;
+
+/** The small heading above an idea, shown in capitals. */
+export const INSIGHT_LABEL = "Verbatim Insight";
+
+/**
+ * Text of up to this many lines gets evenly balanced lines. Browsers stop
+ * balancing past about six lines, so longer text uses "pretty" wrapping,
+ * which at least keeps a lone word off the last line.
+ */
+const BALANCE_MAX_LINES = 5;
+
+/** How the main text wraps: the preview's CSS text-wrap and the server renderer both use this. */
+export function textWrapMode(text: string, layout: Pick<DesignLayout, "fontSize" | "textWidth">): "balance" | "pretty" {
+  // Rough line count (half an em per character); erring high only means "pretty".
+  return Math.ceil((text.length * 0.5 * layout.fontSize) / layout.textWidth) <= BALANCE_MAX_LINES ? "balance" : "pretty";
+}
 
 /**
  * Areas the platform covers with its own interface. A bottom-left avatar

@@ -6,6 +6,7 @@ import { Check } from "@phosphor-icons/react/dist/ssr";
 import { ScaledRenderer } from "@/components/creator/scaled-renderer";
 import { cn } from "@/lib/utils";
 import { DESIGN_STYLES, type StyleId } from "@/utils/design/styles";
+import { cssFontStack } from "@/utils/design/web-fonts";
 import { FORMAT_PRESETS, type FormatPresetId } from "@/utils/design/presets";
 import { exampleConfig, SHOWCASE_LINES } from "./example-config";
 
@@ -87,7 +88,7 @@ export function DesignTry() {
                     style={{
                       backgroundColor: sys.defaultPalette.background,
                       color: sys.defaultPalette.text,
-                      fontFamily: sys.defaultTypography.quoteFont,
+                      fontFamily: cssFontStack(sys.defaultTypography.quoteFont),
                       boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.12)",
                     }}
                   >

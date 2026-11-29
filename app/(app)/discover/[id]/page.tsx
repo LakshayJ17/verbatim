@@ -43,6 +43,27 @@ async function fetchViewablePost(supabase: ServerSupabase, id: string, columns: 
   return (unlisted as any) ?? null;
 }
 
+/** "m:ss", or "h:mm:ss" past an hour. */
+function clock(seconds: number): string {
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** The video link at the quote's moment (YouTube's t= parameter). */
+function atMoment(url: string, seconds: number | null): string {
+  if (seconds === null) return url;
+  try {
+    const u = new URL(url);
+    u.searchParams.set("t", `${Math.floor(seconds)}s`);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 function truncate(text: string, max: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 3).trimEnd()}...` : clean;
@@ -145,10 +166,11 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
       author:profiles!user_id(username, full_name, avatar_url),
       design:designs!design_id(
         rendered_image_url,
-        configuration,
         quote:quotes(
           text,
           speaker_name,
+          start_seconds,
+          verification_status,
           analysis:analyses(
             source:sources(title, creator_name, source_url, categories)
           )
@@ -200,6 +222,8 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const contentSource = isQuote ? post.design.quote?.analysis?.source : post.design.insight?.analysis?.source;
   const contentText = isQuote ? post.design.quote?.text : post.design.insight?.summary;
   const speaker: string | undefined = post.design.quote?.speaker_name;
+  const rawStart = post.design.quote?.start_seconds;
+  const startSeconds: number | null = typeof rawStart === "number" && Number.isFinite(rawStart) && rawStart >= 0 ? rawStart : null;
 
   const currentUserId = user?.is_anonymous ? null : user?.id;
 
@@ -249,6 +273,21 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
               {isQuote ? (speaker ? `Quote by ${speaker}` : "Quote") : "Insight"}
             </p>
 
+            {/* The stored text, not the image: the image is drawn in the
+                creator's browser, so this is what the post can vouch for. */}
+            {contentText && (
+              <blockquote className="mt-3 border-l-2 border-border pl-4 text-base leading-relaxed text-foreground">
+                {contentText}
+              </blockquote>
+            )}
+            {isQuote && contentText && post.design.quote?.verification_status === "verified" && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {startSeconds !== null
+                  ? `Matches the video's transcript at ${clock(startSeconds)}.`
+                  : "Matches the video's transcript."}
+              </p>
+            )}
+
             {contentSource && (
               <div className="mt-5">
                 <p className="text-sm text-muted-foreground">Source</p>
@@ -259,12 +298,12 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
 
                 {contentSource.source_url && (
                   <a
-                    href={contentSource.source_url}
+                    href={isQuote ? atMoment(contentSource.source_url, startSeconds) : contentSource.source_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-block text-base text-foreground underline underline-offset-4 hover:decoration-2"
                   >
-                    Watch on YouTube
+                    {isQuote && startSeconds !== null ? "Watch this moment on YouTube" : "Watch on YouTube"}
                   </a>
                 )}
               </div>

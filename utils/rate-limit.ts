@@ -6,13 +6,19 @@ import { createAdminClient } from "@/utils/supabase/admin";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-/** Per-user limits. Windows are in seconds. Kept in one place so they are easy to tune. */
+/**
+ * Per-user limits. Windows are in seconds. consume_rate_limit() in the
+ * database holds the same table as a ceiling (20261129100000 migration), so
+ * raising a limit here also needs a migration; lowering one does not.
+ */
 export const RATE_LIMITS = {
   // Each new video costs Gemini and Supadata usage, so these fail closed.
   source_create: { limit: 5, window: 86_400, failClosed: true, message: "You have added 5 videos in the last 24 hours. Please try again tomorrow." },
   analysis_run: { limit: 10, window: 86_400, failClosed: true, message: "You have reached today's analysis limit. Please try again tomorrow." },
-  // Checking a link calls the YouTube Data API (a shared daily quota).
+  // Checking a link calls the YouTube Data API, whose 10,000 units a day are
+  // shared by everyone. The daily cap keeps a few accounts from using it all.
   preflight: { limit: 60, window: 3_600, failClosed: false, message: "You have checked a lot of links in the last hour. Please wait a little and try again." },
+  preflight_daily: { limit: 100, window: 86_400, failClosed: false, message: "You have checked a lot of links today. Please try again tomorrow." },
   publish: { limit: 30, window: 3_600, failClosed: false, message: "You are posting a lot right now. Please wait a few minutes." },
   feedback: { limit: 5, window: 3_600, failClosed: false, message: "Thanks, we have your feedback. Please wait a while before sending more." },
   report: { limit: 20, window: 3_600, failClosed: false, message: "You have sent a lot of reports. Please wait a while before sending more." },
@@ -76,6 +82,30 @@ async function clientIp(): Promise<string> {
 }
 
 /**
+ * The network a limit counts against: the IPv4 address itself, or the IPv6
+ * /64 it belongs to. One home or phone is usually given a whole /64, so
+ * counting single IPv6 addresses would let anyone reset a limit by changing
+ * the last part of their address.
+ */
+export function networkOf(ip: string): string {
+  const raw = ip.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  if (!raw.includes(":")) return raw || "unknown";
+  // IPv4 written as IPv6 (::ffff:198.51.100.2) is the IPv4 address.
+  const v4 = raw.match(/:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (v4) return v4[1];
+
+  const halves = raw.split("::");
+  if (halves.length > 2) return raw;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return raw;
+  const groups = [...head, ...Array(missing).fill("0"), ...tail];
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return raw;
+  return `${groups.slice(0, 4).map((g) => Number.parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
+/**
  * Spends one unit of the visitor's network quota for `action`, via the
  * consume_key_rate_limit() database function (service role only). The IP is
  * stored only as a hash. Fails open: a limiter problem must not lock everyone
@@ -83,7 +113,7 @@ async function clientIp(): Promise<string> {
  */
 export async function consumeNetworkLimit(action: NetworkLimitAction): Promise<boolean> {
   const rule = NETWORK_LIMITS[action];
-  const key = createHash("sha256").update(`verbatim-net:${await clientIp()}`).digest("hex").slice(0, 40);
+  const key = createHash("sha256").update(`verbatim-net:${networkOf(await clientIp())}`).digest("hex").slice(0, 40);
   try {
     const { data, error } = await createAdminClient().rpc("consume_key_rate_limit", {
       p_key: key,
