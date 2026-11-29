@@ -1,5 +1,5 @@
 import { fetchBookmarks } from "@/app/actions/bookmarks";
-import { DiscoverClient } from "@/app/(app)/discover/client";
+import { DiscoverClient } from "@/app/(public)/discover/client";
 
 export const metadata = {
   title: "Bookmarks",

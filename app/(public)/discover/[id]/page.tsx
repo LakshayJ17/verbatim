@@ -1,15 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { createClient } from "@/utils/supabase/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { PostDetailClient } from "./client";
 import type { Metadata } from "next";
 import { fillPostSources } from "@/utils/discover/sources";
+import { JsonLd, breadcrumbJsonLd, postJsonLd } from "@/components/seo/json-ld";
+import { MakeYourOwn } from "@/components/public-shell";
 
 type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
+// No loading.tsx for this route: a loading screen starts the response with a
+// 200 status, so a missing post returns a real 404 and a private link seen signed out a real redirect only when the page waits for its data.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -18,10 +22,16 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * Unlisted posts are deliberately not readable through RLS (that would let
  * anyone enumerate them through the API), so they come from the
  * get_unlisted_post() database function, which returns one unlisted post by
- * exact id, shaped like the select below. Whoever has the link can view it.
- * No service role key is involved.
+ * exact id, shaped like the select below. A private link opens for anyone
+ * signed in who has it; signed-out visitors are asked to sign in
+ * (`needsAccount`). No service role key is involved.
  */
-async function fetchViewablePost(supabase: ServerSupabase, id: string, columns: string) {
+async function fetchViewablePost(
+  supabase: ServerSupabase,
+  id: string,
+  columns: string,
+  signedIn: boolean
+): Promise<{ post: any; needsAccount?: undefined } | { needsAccount: true; post?: undefined } | null> {
   if (!UUID_RE.test(id)) return null;
   const { data } = await supabase
     .from("posts")
@@ -32,7 +42,7 @@ async function fetchViewablePost(supabase: ServerSupabase, id: string, columns: 
   if (data) {
     // Source details aren't readable through RLS for other people's posts.
     await fillPostSources(supabase, [data as any]);
-    return data as any;
+    return { post: data as any };
   }
 
   const { data: unlisted, error } = await supabase.rpc("get_unlisted_post", { p_id: id });
@@ -40,7 +50,8 @@ async function fetchViewablePost(supabase: ServerSupabase, id: string, columns: 
     console.error("[discover] get_unlisted_post failed:", error.message);
     return null;
   }
-  return (unlisted as any) ?? null;
+  if (!unlisted) return null;
+  return signedIn ? { post: unlisted as any } : { needsAccount: true };
 }
 
 /** "m:ss", or "h:mm:ss" past an hour. */
@@ -76,9 +87,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
 
   // Lighter version of the page query: only the fields metadata needs.
-  const data = await fetchViewablePost(supabase, id, `
+  const found = await fetchViewablePost(supabase, id, `
       id,
       design:designs!design_id(
         rendered_image_url,
@@ -92,9 +104,10 @@ export async function generateMetadata({
           analysis:analyses(source:sources(title, creator_name))
         )
       )
-    `);
+    `, Boolean(user));
 
-  const post = data as any;
+  // A private link seen signed out: nothing about the post goes into the page.
+  const post = found?.post;
   if (!post?.design) {
     return { title: "Post", robots: { index: false, follow: false } };
   }
@@ -146,7 +159,6 @@ export async function generateMetadata({
       description,
       images,
     },
-    // Public posts override the noindex set in app/(app)/layout.tsx.
     // Unlisted posts stay out of search engines.
     robots: post.visibility === "public" ? { index: true, follow: true } : { index: false, follow: false },
   };
@@ -158,7 +170,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const { data: { user } } = await supabase.auth.getUser();
 
   // Fetch the post
-  const rawPost = await fetchViewablePost(supabase, id, `
+  const found = await fetchViewablePost(supabase, id, `
       id,
       user_id,
       caption,
@@ -182,9 +194,11 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
           )
         )
       )
-    `);
+    `, Boolean(user));
 
-  const post = rawPost as any;
+  // Private links are for people with an account.
+  if (found?.needsAccount) redirect("/login");
+  const post = found?.post;
 
   if (!post) {
     return notFound();
@@ -226,9 +240,33 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const startSeconds: number | null = typeof rawStart === "number" && Number.isFinite(rawStart) && rawStart >= 0 ? rawStart : null;
 
   const currentUserId = user?.is_anonymous ? null : user?.id;
+  const authorName: string = post.author?.full_name || post.author?.username || "Creator";
+  const authorPath = `/profile/${post.author?.username || post.user_id}`;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      {post.visibility === "public" && contentText && (
+        <JsonLd
+          data={[
+            postJsonLd({
+              url: `/discover/${post.id}`,
+              kind: isQuote ? "quote" : "insight",
+              text: contentText,
+              speaker,
+              verified: post.design.quote?.verification_status === "verified",
+              imageUrl: post.design.rendered_image_url,
+              published: post.created_at,
+              author: { name: authorName, url: authorPath },
+              source: contentSource ? { title: contentSource.title, channel: contentSource.creator_name, url: contentSource.source_url } : null,
+            }),
+            breadcrumbJsonLd([
+              { name: "Verbatim", url: "/" },
+              { name: "Commonplace", url: "/discover" },
+              { name: isQuote ? (speaker ? `Quote by ${speaker}` : "Quote") : "Insight", url: `/discover/${post.id}` },
+            ]),
+          ]}
+        />
+      )}
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-5">
         {/* Graphic */}
         <div className="flex justify-center lg:col-span-3">
@@ -240,7 +278,8 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
                 fill
                 priority
                 sizes="(min-width: 1024px) 60vw, 100vw"
-                className="object-cover"
+                // Posts come in every size (story, banner, square): show the whole image.
+                className="object-contain"
               />
             </div>
           ) : (
@@ -259,11 +298,8 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
                 <Image src={post.author.avatar_url} alt="" fill sizes="44px" className="object-cover" />
               )}
             </div>
-            <Link
-              href={`/profile/${post.author.username || post.user_id}`}
-              className="text-lg font-semibold text-foreground hover:underline underline-offset-4"
-            >
-              {post.author.full_name || post.author.username || "Creator"}
+            <Link href={authorPath} className="text-lg font-semibold text-foreground hover:underline underline-offset-4">
+              {authorName}
             </Link>
           </div>
 
@@ -273,8 +309,8 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
               {isQuote ? (speaker ? `Quote by ${speaker}` : "Quote") : "Insight"}
             </p>
 
-            {/* The stored text, not the image: the image is drawn in the
-                creator's browser, so this is what the post can vouch for. */}
+            {/* The checked text itself, so people and search engines can read
+                and quote it (the image is drawn from this same text). */}
             {contentText && (
               <blockquote className="mt-3 border-l-2 border-border pl-4 text-base leading-relaxed text-foreground">
                 {contentText}
@@ -319,6 +355,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
             currentUserId={currentUserId || undefined}
             isOwner={currentUserId === post.user_id}
           />
+          {!user && <MakeYourOwn className="mt-8" />}
         </div>
       </div>
     </div>

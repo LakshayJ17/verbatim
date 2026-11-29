@@ -35,7 +35,7 @@ export function ProfileClient({ profileId, isOwner, initialIsFollowing, isGuest,
 
   const handleFollowToggle = async () => {
     if (isGuest) {
-      toast("Log in to follow people.");
+      toast("Sign in to follow people.");
       return;
     }
 

@@ -226,6 +226,12 @@ export function CreatorClient({ initialContent, initialStyle, initialFormat, pub
           </div>
         </div>
 
+        {savedDesignId && !publishBlockedReason && (
+          <p className="mx-4 -mt-2 mb-3 text-sm text-muted-foreground">
+            Publishing posts it to Commonplace, where anyone can see it, including search engines.
+          </p>
+        )}
+
         <div role="tablist" aria-label="Design options" className="mx-4 flex gap-1 rounded-md bg-muted p-1">
           <button role="tab" aria-selected={activeTab === "format"} onClick={() => setActiveTab("format")} className={tabClass(activeTab === "format")}>
             <Layout className="size-4" aria-hidden="true" />

@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Zilla_Slab } from "next/font/google";
 import "./globals.css";
+import { SITE_DESCRIPTION } from "@/components/seo/site-facts";
+
+const DEFAULT_TITLE = "Verbatim | Verified quote images from YouTube videos";
 
 // Geist for reading and interface text, Zilla Slab for headings.
 const geist = Geist({
@@ -27,32 +30,30 @@ export const metadata: Metadata = {
   })(),
   applicationName: "Verbatim",
   title: {
-    default: "Verbatim | Quotes checked against the transcript",
+    default: DEFAULT_TITLE,
     template: "%s | Verbatim",
   },
-  description:
-    "Paste a YouTube link to a podcast, interview or lecture. Verbatim pulls out the key ideas and exact quotes, and checks each quote against the transcript.",
+  description: SITE_DESCRIPTION,
   keywords: [
+    "quote image maker",
+    "YouTube quote generator",
     "podcast quotes",
+    "verified quotes",
+    "quote cards",
     "YouTube transcript",
-    "quote extraction",
-    "interview notes",
-    "lecture notes",
+    "interview quotes",
   ],
-  // Note: metadata merges shallowly. Pages that set their own `alternates` or
-  // `openGraph` replace these objects entirely, so they must set `url`/`canonical`
-  // themselves (and `images: ["/opengraph-image"]` if they want the default card).
-  alternates: {
-    canonical: "/",
-  },
+  // Note: metadata merges shallowly. Pages that set their own `openGraph`
+  // replace this object entirely, so they must set `url` themselves (and
+  // `images: ["/opengraph-image"]` if they want the default card). Each page
+  // sets its own canonical; one here would be inherited by every page.
   openGraph: {
     type: "website",
     siteName: "Verbatim",
     locale: "en_IN",
     url: "/",
-    title: "Verbatim | Quotes checked against the transcript",
-    description:
-      "Paste a YouTube link to a podcast, interview or lecture. Verbatim pulls out the key ideas and exact quotes, and checks each quote against the transcript.",
+    title: DEFAULT_TITLE,
+    description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",

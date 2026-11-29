@@ -10,6 +10,7 @@ import { addComment, deleteComment } from "@/app/actions/comments";
 import { deletePost } from "@/app/actions/publish";
 import { Heart, BookmarkSimple as Bookmark, ChatCircle as MessageSquare, Trash as Trash2, PaperPlaneRight as Send } from "@phosphor-icons/react/dist/ssr";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,7 @@ export function PostDetailClient({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleLike = async () => {
-    if (!currentUserId) return toast("Log in to like this post.");
+    if (!currentUserId) return toast("Sign in to like this post.");
     
     // Optimistic
     setLiked(!liked);
@@ -63,7 +64,7 @@ export function PostDetailClient({
   };
 
   const handleBookmark = async () => {
-    if (!currentUserId) return toast("Log in to bookmark this post.");
+    if (!currentUserId) return toast("Sign in to save this post.");
     
     setBookmarked(!bookmarked);
     const res = await toggleBookmark(postId);
@@ -75,7 +76,7 @@ export function PostDetailClient({
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUserId) return toast("Log in to comment.");
+    if (!currentUserId) return toast("Sign in to comment.");
     if (!newComment.trim()) return;
 
     setIsSubmitting(true);
@@ -246,7 +247,9 @@ export function PostDetailClient({
           </Button>
         </form>
       ) : (
-        <p className="mt-4 text-base text-muted-foreground">Log in to leave a comment.</p>
+        <p className="mt-4 text-base text-muted-foreground">
+          <Link href="/login" className="text-foreground underline underline-offset-4">Sign in</Link> to like, save or comment.
+        </p>
       )}
     </div>
   );

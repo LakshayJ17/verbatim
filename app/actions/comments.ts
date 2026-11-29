@@ -27,7 +27,7 @@ export async function addComment(postId: string, content: string) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { error: "Guests cannot comment." };
+  if (!user || user.is_anonymous) return { error: "Sign in with an account to comment." };
 
   for (const action of ["comment", "comment_daily"] as const) {
     const limit = await consumeRateLimit(supabase, action);

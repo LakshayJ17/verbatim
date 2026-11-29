@@ -17,12 +17,13 @@ const STATIC_ROUTES: Array<{
 ];
 
 /**
- * Public posts, read with the anon key (RLS "Public read" policy allows
- * visibility = 'public'). Uses supabase-js directly rather than the cookie-based
- * server client so the sitemap stays cacheable and needs no request context.
- * Never throws: on any failure the sitemap falls back to static routes only.
+ * Public posts and the profiles of the people who made them, read with the
+ * anon key: exactly what a signed-out visitor (or a crawler) can open. Uses
+ * supabase-js directly rather than the cookie-based server client so the
+ * sitemap stays cacheable and needs no request context. Never throws: on
+ * any failure the sitemap falls back to static routes only.
  */
-async function getPublicPosts(): Promise<MetadataRoute.Sitemap> {
+async function getPublicEntries(): Promise<MetadataRoute.Sitemap> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return [];
@@ -33,19 +34,36 @@ async function getPublicPosts(): Promise<MetadataRoute.Sitemap> {
     });
     const { data, error } = await supabase
       .from("posts")
-      .select("id, created_at")
+      .select("id, created_at, updated_at, author:profiles!user_id(username)")
       .eq("visibility", "public")
       .order("created_at", { ascending: false })
       .limit(5000);
 
     if (error || !data) return [];
 
-    return data.map((post) => ({
+    const posts: MetadataRoute.Sitemap = data.map((post) => ({
       url: absoluteUrl(`/discover/${post.id}`),
-      lastModified: post.created_at ? new Date(post.created_at) : undefined,
+      lastModified: new Date(post.updated_at ?? post.created_at),
       changeFrequency: "monthly" as const,
       priority: 0.6,
     }));
+
+    // One entry per author, dated by their newest post. Guest accounts are left out.
+    const profiles = new Map<string, Date>();
+    for (const post of data) {
+      const author = Array.isArray(post.author) ? post.author[0] : post.author;
+      const username = (author as { username?: string } | null)?.username;
+      if (!username || username.startsWith("guest_") || profiles.has(username)) continue;
+      profiles.set(username, new Date(post.updated_at ?? post.created_at));
+    }
+    const people: MetadataRoute.Sitemap = [...profiles].map(([username, lastModified]) => ({
+      url: absoluteUrl(`/profile/${username}`),
+      lastModified,
+      changeFrequency: "weekly" as const,
+      priority: 0.5,
+    }));
+
+    return [...posts, ...people];
   } catch {
     return [];
   }
@@ -58,5 +76,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: route.priority,
   }));
 
-  return [...staticEntries, ...(await getPublicPosts())];
+  return [...staticEntries, ...(await getPublicEntries())];
 }

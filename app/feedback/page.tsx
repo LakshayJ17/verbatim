@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   title: "Send feedback",
   description: "Tell the Verbatim team what is working, what is not, and what you would like to see.",
   alternates: { canonical: "/feedback" },
+  // A form, not something to find in search results.
+  robots: { index: false, follow: true },
 };
 
 export default async function FeedbackPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {

@@ -1,36 +1,23 @@
 /**
- * JSON-LD structured data helpers (server components, no client JS).
+ * JSON-LD structured data (server components, no client JS): what search
+ * engines and AI tools read to understand what a page is about.
  *
- * Usage (in any server page or layout):
+ *   <JsonLd data={siteJsonLd()} />                  landing page
+ *   <JsonLd data={[collectionPageJsonLd(...), breadcrumbJsonLd(...)]} />
  *
- *   import { JsonLd, websiteJsonLd, softwareApplicationJsonLd,
- *            organizationJsonLd, breadcrumbJsonLd } from "@/components/seo/json-ld";
+ * `JsonLd` serialises with every `<` written as a unicode escape (per the Next.js JSON-LD
+ * guide), so user-written text can't close the script tag.
  *
- *   // Landing page: site + app + organization in one graph
- *   <JsonLd data={[websiteJsonLd(), softwareApplicationJsonLd(), organizationJsonLd()]} />
- *
- *   // Any nested page: breadcrumbs (paths may be relative; they are made absolute)
- *   <JsonLd data={breadcrumbJsonLd([
- *     { name: "Home", url: "/" },
- *     { name: "Discover", url: "/discover" },
- *   ])} />
- *
- * `JsonLd` serialises with `<` escaped as < (per the Next.js JSON-LD guide)
- * so user-supplied strings cannot close the script tag.
- *
- * Deliberately omitted: aggregateRating, review and offers/price. None of that
- * exists in the product, and fabricated values violate Google's structured data
- * policies. There is no logo file in /public yet, so Organization has no logo.
+ * Only facts the product really has: no ratings or reviews (fabricated values
+ * break Google's structured data policies). The price is 0 because Verbatim is
+ * free to use. Facts and wording come from site-facts.ts.
  *
  * The absolute base URL comes from NEXT_PUBLIC_SITE_URL (fallback
- * http://localhost:3000); set it to the production origin before launch.
+ * http://localhost:3000).
  */
+import { FAQS, FEATURES, SITE_DESCRIPTION, SITE_NAME, SITE_SUMMARY, type Faq } from "./site-facts";
 
 type JsonLdObject = Record<string, unknown>;
-
-const SITE_NAME = "Verbatim";
-const SITE_DESCRIPTION =
-  "Paste a YouTube link to a podcast, interview or lecture. Verbatim pulls out the key ideas and exact quotes, and checks each quote against the transcript.";
 
 /** Absolute site origin without a trailing slash. */
 export function getSiteUrl(): string {
@@ -47,35 +34,68 @@ export function absoluteUrl(pathOrUrl: string): string {
   return new URL(pathOrUrl, `${getSiteUrl()}/`).toString();
 }
 
+/** Stable ids, so pages can point at the same organisation and site. */
+const ids = {
+  organization: () => absoluteUrl("/#organization"),
+  website: () => absoluteUrl("/#website"),
+  app: () => absoluteUrl("/#app"),
+};
+
+export function organizationJsonLd(): JsonLdObject {
+  return {
+    "@type": "Organization",
+    "@id": ids.organization(),
+    name: SITE_NAME,
+    url: absoluteUrl("/"),
+    description: SITE_SUMMARY,
+  };
+}
+
 export function websiteJsonLd(): JsonLdObject {
   return {
-    "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": ids.website(),
     name: SITE_NAME,
     url: absoluteUrl("/"),
     description: SITE_DESCRIPTION,
     inLanguage: "en-IN",
+    publisher: { "@id": ids.organization() },
   };
 }
 
-export function softwareApplicationJsonLd(): JsonLdObject {
+export function webApplicationJsonLd(): JsonLdObject {
   return {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
+    "@type": "WebApplication",
+    "@id": ids.app(),
     name: SITE_NAME,
-    applicationCategory: "ProductivityApplication",
+    url: absoluteUrl("/"),
+    description: SITE_SUMMARY,
+    applicationCategory: "DesignApplication",
     operatingSystem: "Web",
-    description: SITE_DESCRIPTION,
-    url: absoluteUrl("/"),
+    browserRequirements: "Requires JavaScript",
+    isAccessibleForFree: true,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    featureList: FEATURES,
+    publisher: { "@id": ids.organization() },
   };
 }
 
-export function organizationJsonLd(): JsonLdObject {
+export function faqPageJsonLd(faqs: Faq[] = FAQS): JsonLdObject {
+  return {
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.question,
+      acceptedAnswer: { "@type": "Answer", text: f.answer },
+    })),
+  };
+}
+
+/** Everything the landing page describes, as one linked graph. */
+export function siteJsonLd(): JsonLdObject {
   return {
     "@context": "https://schema.org",
-    "@type": "Organization",
-    name: SITE_NAME,
-    url: absoluteUrl("/"),
+    "@graph": [organizationJsonLd(), websiteJsonLd(), webApplicationJsonLd(), { ...faqPageJsonLd(), "@id": absoluteUrl("/#faq") }],
   };
 }
 
@@ -94,16 +114,99 @@ export function breadcrumbJsonLd(items: BreadcrumbItem[]): JsonLdObject {
   };
 }
 
+/** Commonplace: the public feed. */
+export function collectionPageJsonLd({ name, description, url }: { name: string; description: string; url: string }): JsonLdObject {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name,
+    description,
+    url: absoluteUrl(url),
+    isPartOf: { "@id": ids.website() },
+  };
+}
+
+/** A published quote or idea. Only fields the post really has are included. */
+export function postJsonLd({
+  url,
+  kind,
+  text,
+  speaker,
+  verified,
+  imageUrl,
+  published,
+  author,
+  source,
+}: {
+  url: string;
+  kind: "quote" | "insight";
+  text: string;
+  speaker?: string | null;
+  verified?: boolean;
+  imageUrl?: string | null;
+  published?: string | null;
+  author?: { name: string; url: string } | null;
+  source?: { title?: string | null; channel?: string | null; url?: string | null } | null;
+}): JsonLdObject {
+  const video =
+    source?.url || source?.title
+      ? {
+          "@type": "VideoObject",
+          ...(source.title ? { name: source.title } : {}),
+          ...(source.url ? { url: source.url } : {}),
+          ...(source.channel ? { author: { "@type": "Person", name: source.channel } } : {}),
+        }
+      : undefined;
+  return {
+    "@context": "https://schema.org",
+    "@type": kind === "quote" ? "Quotation" : "CreativeWork",
+    url: absoluteUrl(url),
+    text,
+    ...(kind === "quote" && speaker ? { spokenByCharacter: { "@type": "Person", name: speaker } } : {}),
+    ...(kind === "quote" && verified ? { description: "Checked word for word against the video's transcript." } : {}),
+    ...(imageUrl ? { image: imageUrl } : {}),
+    ...(published ? { datePublished: published } : {}),
+    ...(author ? { creator: { "@type": "Person", name: author.name, url: absoluteUrl(author.url) } } : {}),
+    ...(video ? { isBasedOn: video } : {}),
+    isPartOf: { "@id": ids.website() },
+  };
+}
+
+/** A person's public page on Verbatim. */
+export function profilePageJsonLd({
+  url,
+  name,
+  username,
+  bio,
+  image,
+}: {
+  url: string;
+  name: string;
+  username?: string | null;
+  bio?: string | null;
+  image?: string | null;
+}): JsonLdObject {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    url: absoluteUrl(url),
+    mainEntity: {
+      "@type": "Person",
+      name,
+      ...(username ? { alternateName: `@${username}` } : {}),
+      ...(bio ? { description: bio } : {}),
+      ...(image ? { image } : {}),
+      url: absoluteUrl(url),
+    },
+    isPartOf: { "@id": ids.website() },
+  };
+}
+
 /** Serialises JSON for embedding in a script tag, escaping `<`. */
 export function serializeJsonLd(data: JsonLdObject | JsonLdObject[]): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
 export function JsonLd({ data }: { data: JsonLdObject | JsonLdObject[] }) {
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }}
-    />
-  );
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
 }

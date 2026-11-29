@@ -44,7 +44,8 @@ export async function updateSession(request: NextRequest) {
 
   // Signed-out visitors on a private page go to /login. Matched on whole
   // path segments, so "/library" protects "/library/x" but not "/libraryfoo".
-  const protectedRoutes = ["/dashboard", "/create", "/library", "/profile", "/settings", "/collections", "/bookmarks"];
+  // Commonplace (/discover), posts and profiles are readable by anyone.
+  const protectedRoutes = ["/dashboard", "/create", "/library", "/settings", "/collections", "/bookmarks"];
   const path = request.nextUrl.pathname;
   const isProtectedRoute = protectedRoutes.some((route) => path === route || path.startsWith(`${route}/`));
 

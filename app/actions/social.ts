@@ -39,7 +39,7 @@ export async function toggleLike(postId: string) {
   const parsed = idSchema.safeParse(postId);
   if (!parsed.success) return { error: "Post not found." };
   const { supabase, user } = await getMember();
-  if (!user) return { error: "Guests cannot like posts." };
+  if (!user) return { error: "Sign in with an account to like posts." };
   const limit = await consumeRateLimit(supabase, "like");
   if (!limit.ok) return { error: limit.error };
 
@@ -55,7 +55,7 @@ export async function toggleBookmark(postId: string) {
   const parsed = idSchema.safeParse(postId);
   if (!parsed.success) return { error: "Post not found." };
   const { supabase, user } = await getMember();
-  if (!user) return { error: "Guests cannot bookmark posts." };
+  if (!user) return { error: "Sign in with an account to save posts." };
   const limit = await consumeRateLimit(supabase, "bookmark");
   if (!limit.ok) return { error: limit.error };
 
@@ -72,7 +72,7 @@ export async function toggleFollow(followingId: string) {
   const parsed = idSchema.safeParse(followingId);
   if (!parsed.success) return { error: "Profile not found." };
   const { supabase, user } = await getMember();
-  if (!user) return { error: "Guests cannot follow users." };
+  if (!user) return { error: "Sign in with an account to follow people." };
   if (user.id === parsed.data) return { error: "Cannot follow yourself." };
   const limit = await consumeRateLimit(supabase, "follow");
   if (!limit.ok) return { error: limit.error };

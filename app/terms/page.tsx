@@ -13,6 +13,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of service"
+      updated="29 November 2026"
       intro={
         <>
           <p>
@@ -28,7 +29,8 @@ export default function TermsPage() {
         <p>
           Verbatim lets you submit a YouTube link, uses automated tools (including artificial intelligence) to pick
           the best quotes, checks them against the transcript, and lays them out as quote images you can download,
-          send to others, or post to Commonplace, the shared space where others can like, bookmark and comment.
+          send to others, or post to Commonplace. Commonplace is public: anyone can read it, including people
+          without an account and search engines. People with an account can like, save and comment.
         </p>
       </Section>
 
@@ -64,8 +66,9 @@ export default function TermsPage() {
           <li>
             You give us a non-exclusive, worldwide, royalty-free licence to store, copy, process, display and
             distribute your content only so far as we need to run, secure and improve Verbatim. This includes sending
-            it to our service providers, and showing published content to other
-            users. The licence ends when you delete the content or your account, except for copies we must keep by
+            it to our service providers, and showing what you post to Commonplace, and your profile, to anyone,
+            including people without an account and search engines. A private link opens only for people signed in
+            to Verbatim. The licence ends when you delete the content or your account, except for copies we must keep by
             law.
           </li>
           <li>

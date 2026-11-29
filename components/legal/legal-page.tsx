@@ -3,9 +3,18 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export const LAST_UPDATED = "17 October 2026";
-
-export function LegalPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+export function LegalPage({
+  title,
+  updated,
+  intro,
+  children,
+}: {
+  title: string;
+  /** When this page's text last changed, e.g. "29 November 2026". */
+  updated: string;
+  intro?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <main id="main" className="mx-auto max-w-3xl px-5 py-16">
       <p className="text-base leading-relaxed">
@@ -14,7 +23,7 @@ export function LegalPage({ title, intro, children }: { title: string; intro?: R
         </Link>
       </p>
       <h1 className="heading-display mt-6 text-4xl">{title}</h1>
-      <p className="mt-4 text-base leading-relaxed">Last updated: {LAST_UPDATED}</p>
+      <p className="mt-4 text-base leading-relaxed">Last updated: {updated}</p>
       {intro ? <div className="mt-6 space-y-4 text-base leading-relaxed">{intro}</div> : null}
       {children}
       <nav aria-label="Legal" className="mt-16 text-base leading-relaxed">

@@ -3,13 +3,22 @@
 import { createClient } from "@/utils/supabase/server";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { DiscoverClient } from "@/app/(app)/discover/client";
+import { DiscoverClient } from "@/app/(public)/discover/client";
 import { ProfileClient } from "./client";
 import { DiscoverPost } from "@/app/actions/discover";
 import type { Metadata } from "next";
 import { fillPostSources } from "@/utils/discover/sources";
+import { JsonLd, profilePageJsonLd } from "@/components/seo/json-ld";
+import { MakeYourOwn } from "@/components/public-shell";
 
+// No loading.tsx for this route: a loading screen starts the response with a
+// 200 status, so a missing profile returns a real 404 only when the page waits for its data.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Guest accounts get generated usernames; their pages are not for search engines. */
+function isGuestUsername(username: string | null | undefined): boolean {
+  return !username || username.startsWith("guest_");
+}
 
 export async function generateMetadata({
   params,
@@ -25,7 +34,7 @@ export async function generateMetadata({
   // /profile/<id> address by choosing that UUID as their username.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("username, full_name, bio")
+    .select("id, username, full_name, bio")
     .eq(UUID_RE.test(username) ? "id" : "username", UUID_RE.test(username) ? username : username.toLowerCase())
     .maybeSingle();
 
@@ -42,6 +51,14 @@ export async function generateMetadata({
     : `Quotes and insights ${name} has published on Verbatim.`;
   const canonical = `/profile/${profile.username || username}`;
 
+  // Only people who have published something are worth a search result.
+  const { count: publicPosts } = await supabase
+    .from("posts")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", profile.id)
+    .eq("visibility", "public");
+  const indexable = !isGuestUsername(profile.username) && (publicPosts ?? 0) > 0;
+
   return {
     title: name,
     description,
@@ -56,8 +73,7 @@ export async function generateMetadata({
       images: ["/opengraph-image"],
       ...(profile.username ? { username: profile.username } : {}),
     },
-    // Overrides the noindex set in app/(app)/layout.tsx.
-    robots: { index: true, follow: true },
+    robots: indexable ? { index: true, follow: true } : { index: false, follow: true },
   };
 }
 
@@ -171,8 +187,21 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     { label: "following", value: followingCount || 0 },
   ];
 
+  const name: string = profile.full_name || profile.username;
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      {posts.length > 0 && !isGuestUsername(profile.username) && (
+        <JsonLd
+          data={profilePageJsonLd({
+            url: `/profile/${profile.username}`,
+            name,
+            username: profile.username,
+            bio: profile.bio,
+            image: profile.avatar_url,
+          })}
+        />
+      )}
       {/* Profile header */}
       <div className="mb-12 flex flex-col items-center gap-6 md:flex-row md:items-start">
         <div className="relative size-24 shrink-0 overflow-hidden rounded-full bg-muted md:size-32">
@@ -182,7 +211,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
         </div>
 
         <div className="flex flex-1 flex-col items-center text-center md:items-start md:text-left">
-          <h1 className="heading-display text-3xl">{profile.full_name || profile.username}</h1>
+          <h1 className="heading-display text-3xl">{name}</h1>
           <p className="mt-1 text-base text-muted-foreground">@{profile.username}</p>
 
           <ul className="mt-4 flex gap-6 text-base text-foreground">
@@ -224,6 +253,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           <DiscoverClient initialPosts={posts} />
         )}
       </section>
+      {!user && <MakeYourOwn className="mt-12 max-w-2xl" />}
     </div>
   );
 }

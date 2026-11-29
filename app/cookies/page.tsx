@@ -41,6 +41,7 @@ export default function CookiesPage() {
   return (
     <LegalPage
       title="Cookie policy"
+      updated="17 October 2026"
       intro={
         <p>
           Cookies are small files a website stores in your browser. Local storage is a similar feature that keeps

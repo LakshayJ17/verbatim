@@ -545,6 +545,13 @@ function Studio({
         </Link>
       </div>
 
+      {!blockReason && (
+        <p className="text-sm text-muted-foreground">
+          Commonplace is public: anyone can see what you post there, including search engines. A private link opens only
+          for people signed in to Verbatim.
+        </p>
+      )}
+
       {(publicLink || privateLink) && (
         <div className="space-y-2 text-base">
           {publicLink && (

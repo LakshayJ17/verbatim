@@ -12,6 +12,6 @@ export const config = {
      * which need no session. Listed by name rather than by file extension, so
      * a page path such as /library/x.png still gets the sign-in check.
      */
-    "/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|robots.txt|sitemap.xml).*)",
+    "/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|robots.txt|sitemap.xml|llms.txt).*)",
   ],
 };
