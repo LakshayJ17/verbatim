@@ -1,5 +1,6 @@
 // Draft generated from the codebase; have a qualified lawyer review before launch.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ExternalLink, LegalPage, List, Section } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
@@ -17,8 +18,8 @@ export default function TermsPage() {
       intro={
         <>
           <p>
-            These terms are an agreement between you and [LEGAL ENTITY NAME], [REGISTERED ADDRESS] (&quot;we&quot;,
-            &quot;us&quot;), the operator of Verbatim. By creating an account, continuing as a guest or otherwise using
+            These terms are an agreement between you and the people who run Verbatim (&quot;we&quot;, &quot;us&quot;).
+            By creating an account, continuing as a guest or otherwise using
             Verbatim, you agree to these terms. If you do not agree, please do not use
             Verbatim.
           </p>
@@ -143,9 +144,12 @@ export default function TermsPage() {
 
       <Section id="takedown" title="Reporting content and complaints">
         <p>
-          To report content that breaks these terms or the law, or to make any other complaint, contact our Grievance
-          Officer, [GRIEVANCE OFFICER NAME], at [GRIEVANCE OFFICER EMAIL]. Include a link to the content and explain
-          the problem.
+          To report a post or comment that breaks these terms or the law, use the Report button next to it. For any
+          other complaint, or if you are not signed in, write to us on the{" "}
+          <Link href="/feedback" className="underline underline-offset-4">
+            feedback page
+          </Link>
+          . Include a link to the content, explain the problem, and leave an email address if you want a reply.
         </p>
         <List>
           <li>We will acknowledge your complaint within 24 hours.</li>
@@ -161,7 +165,7 @@ export default function TermsPage() {
           </li>
         </List>
         <p>
-          If you are not satisfied with the Grievance Officer&apos;s decision, you may appeal to the Grievance
+          If you are not satisfied with our decision, you may appeal to the Grievance
           Appellate Committee set up by the Government of India within 30 days of receiving the decision.
         </p>
         <p>We will also act on orders from courts and government authorities as the law requires.</p>
@@ -208,7 +212,7 @@ export default function TermsPage() {
 
       <Section id="law" title="Governing law">
         <p>
-          These terms are governed by the laws of India. The courts at [CITY] have exclusive jurisdiction over any
+          These terms are governed by the laws of India. The courts of India have exclusive jurisdiction over any
           dispute arising from them, subject to any rights you have under consumer protection law.
         </p>
       </Section>
@@ -222,7 +226,11 @@ export default function TermsPage() {
 
       <Section id="contact" title="Contact">
         <p>
-          [LEGAL ENTITY NAME], [REGISTERED ADDRESS]. Email: [CONTACT EMAIL].
+          Write to us on the{" "}
+          <Link href="/feedback" className="underline underline-offset-4">
+            feedback page
+          </Link>
+          . Leave an email address if you want a reply.
         </p>
       </Section>
     </LegalPage>

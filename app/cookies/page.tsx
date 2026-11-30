@@ -1,5 +1,6 @@
 // Draft generated from the codebase; have a qualified lawyer review before launch.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalPage, List, Section } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
@@ -41,7 +42,7 @@ export default function CookiesPage() {
   return (
     <LegalPage
       title="Cookie policy"
-      updated="17 October 2026"
+      updated="29 November 2026"
       intro={
         <p>
           Cookies are small files a website stores in your browser. Local storage is a similar feature that keeps
@@ -119,7 +120,11 @@ export default function CookiesPage() {
           for your consent before setting it.
         </p>
         <p>
-          Questions: [CONTACT EMAIL].
+          Questions? Write to us on the{" "}
+          <Link href="/feedback" className="underline underline-offset-4">
+            feedback page
+          </Link>
+          .
         </p>
       </Section>
     </LegalPage>
